@@ -1,14 +1,14 @@
 # Spec 05 — Seed data and runbook
 
 ## Goal
-Demo-ready data: coach photo, member Maroun Labib Waked with photo, README.
+Demo-ready accounts without fabricated photos; README runbook.
 
 ## Tasks
-1. On boot, ensure admin profile fields + picture from `seed/labib-waked-coach.jpg`
-2. Ensure member `maroun` / Maroun Labib Waked + `seed/maroun-labib-waked.jpg`
+1. On boot, ensure admin (Labib Waked / Wahsh) and member Maroun Labib Waked exist
+2. Do **not** seed generated portrait files — users upload real pictures; API resizes on upload
 3. Root README with how to run backend + frontend
-4. Update architecture docs status
 
 ## Acceptance
-- Fresh DB shows both users with pictures
+- Fresh DB shows both users (pictures empty until upload)
+- Upload converts/resizes the actual chosen file
 - README documents default passwords and change-password flow

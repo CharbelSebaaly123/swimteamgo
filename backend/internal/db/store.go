@@ -2,7 +2,6 @@ package db
 
 import (
 	"database/sql"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -16,10 +15,9 @@ import (
 type Store struct {
 	DB        *sql.DB
 	UploadDir string
-	SeedDir   string
 }
 
-func Open(path, uploadDir, seedDir string) (*Store, error) {
+func Open(path, uploadDir string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -33,7 +31,7 @@ func Open(path, uploadDir, seedDir string) (*Store, error) {
 	if err := db.Ping(); err != nil {
 		return nil, err
 	}
-	s := &Store{DB: db, UploadDir: uploadDir, SeedDir: seedDir}
+	s := &Store{DB: db, UploadDir: uploadDir}
 	if err := s.migrate(); err != nil {
 		return nil, err
 	}
@@ -188,12 +186,8 @@ func (s *Store) MemberMetrics() (total, complete int, err error) {
 	return
 }
 
-func (s *Store) ensureUser(username, password, role, fullName, nickname, email, phone, address, dob, seedPicture string) error {
+func (s *Store) ensureUser(username, password, role, fullName, nickname, email, phone, address, dob string) error {
 	existing, err := s.GetByUsername(username)
-	if err != nil {
-		return err
-	}
-	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return err
 	}
@@ -206,6 +200,10 @@ func (s *Store) ensureUser(username, password, role, fullName, nickname, email, 
 		dobPtr = &t
 	}
 	if existing == nil {
+		hash, err := auth.HashPassword(password)
+		if err != nil {
+			return err
+		}
 		now := time.Now().UTC().Format(time.RFC3339)
 		complete := 0
 		if models.IsProfileComplete(fullName, email, phone, dobPtr) {
@@ -215,58 +213,33 @@ func (s *Store) ensureUser(username, password, role, fullName, nickname, email, 
 		if dobPtr != nil {
 			dobVal = dobPtr.Format("2006-01-02")
 		}
-		res, err := s.DB.Exec(`
+		_, err = s.DB.Exec(`
 INSERT INTO users (username, password_hash, role, full_name, nickname, email, phone, address,
  date_of_birth, picture_path, profile_complete, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`,
 			username, hash, role, fullName, nickname, email, phone, address, dobVal, complete, now, now)
-		if err != nil {
-			return err
-		}
-		id, _ := res.LastInsertId()
-		existing, err = s.GetByID(id)
-		if err != nil {
-			return err
-		}
-	} else {
-		// Keep password if already present; refresh demo profile fields
-		existing.FullName = fullName
-		existing.Nickname = nickname
-		existing.Email = email
-		existing.Phone = phone
-		existing.Address = address
-		existing.DateOfBirth = dobPtr
-		existing.Role = role
-		if err := s.UpdateProfile(existing); err != nil {
-			return err
-		}
+		return err
 	}
 
-	if seedPicture != "" {
-		src := filepath.Join(s.SeedDir, seedPicture)
-		if _, err := os.Stat(src); err == nil {
-			dstName := fmt.Sprintf("user_%d.jpg", existing.ID)
-			dst := filepath.Join(s.UploadDir, dstName)
-			if err := ResizeAndSave(src, dst); err != nil {
-				return fmt.Errorf("seed picture %s: %w", seedPicture, err)
-			}
-			existing.PicturePath = filepath.ToSlash(filepath.Join("uploads", dstName))
-			if err := s.UpdateProfile(existing); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	// Keep password and existing picture; refresh demo profile text fields only.
+	existing.FullName = fullName
+	existing.Nickname = nickname
+	existing.Email = email
+	existing.Phone = phone
+	existing.Address = address
+	existing.DateOfBirth = dobPtr
+	existing.Role = role
+	return s.UpdateProfile(existing)
 }
 
-// SeedDemoUsers creates/updates default coach and sample member with photos.
+// SeedDemoUsers creates/updates default coach and sample member (no generated photos).
+// Users upload their own pictures; the API resizes them on upload.
 func (s *Store) SeedDemoUsers() error {
 	if err := s.ensureUser(
 		"admin", "Admin123!", models.RoleCoach,
 		"Labib Waked", "Wahsh",
 		"labib.waked@swimteamgo.local", "+96171111111",
 		"Beirut Aquatic Club", "1975-03-15",
-		"labib-waked-coach.jpg",
 	); err != nil {
 		return err
 	}
@@ -275,6 +248,5 @@ func (s *Store) SeedDemoUsers() error {
 		"Maroun Labib Waked", "",
 		"maroun.waked@swimteamgo.local", "+96171222222",
 		"", "2008-06-20",
-		"maroun-labib-waked.jpg",
 	)
 }

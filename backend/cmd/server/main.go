@@ -20,14 +20,11 @@ func main() {
 	port := env("PORT", "8080")
 	dbPath := env("DATABASE_PATH", "./data/swimteamgo.db")
 	uploadDir := env("UPLOAD_DIR", "./uploads")
-	seedDir := env("SEED_DIR", "./seed")
 	corsOrigin := env("CORS_ORIGIN", "http://localhost:5173")
 
-	// Resolve paths relative to working directory
 	absUpload, _ := filepath.Abs(uploadDir)
-	absSeed, _ := filepath.Abs(seedDir)
 
-	store, err := db.Open(dbPath, absUpload, absSeed)
+	store, err := db.Open(dbPath, absUpload)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}

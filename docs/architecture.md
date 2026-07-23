@@ -63,7 +63,7 @@ swimteamgo/
 ├── backend/              # Go REST service
 │   ├── cmd/server/       # main() entrypoint
 │   ├── internal/         # app code (not importable by others)
-│   └── seed/             # sample photos for demo users
+│   └── uploads/          # resized profile photos (runtime)
 └── frontend/             # React Vite app
 ```
 
@@ -75,7 +75,7 @@ We implement one **spec** at a time (see `docs/specs/`):
 2. Profile CRUD + password change + picture upload  
 3. Coach metrics, age sort, age-group report  
 4. React frontend (auth, profiles, coach dashboard)  
-5. Seed default coach + sample member with photos  
+5. Seed default coach + sample member (upload your own photos; API resizes)  
 
 Each spec has acceptance criteria so juniors know when it is “done”.
 

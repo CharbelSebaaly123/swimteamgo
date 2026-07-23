@@ -181,7 +181,6 @@ backend/
     middleware/           # CORS, JWT, role checks
     models/               # structs
     validate/             # email, phone E.164, DOB
-  seed/                   # demo photos
   uploads/                # runtime images (gitignored)
 ```
 
