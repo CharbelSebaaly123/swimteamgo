@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 const (
 	RoleCoach  = "coach"
@@ -39,6 +42,7 @@ type PublicUser struct {
 	Age             *int    `json:"age,omitempty"`
 	PictureURL      string  `json:"picture_url"`
 	ProfileComplete bool    `json:"profile_complete"`
+	UpdatedAt       string  `json:"updated_at"`
 }
 
 func (u User) ToPublic() PublicUser {
@@ -52,7 +56,15 @@ func (u User) ToPublic() PublicUser {
 	}
 	pic := ""
 	if u.PicturePath != "" {
-		pic = "/" + u.PicturePath
+		// Cache-bust so browsers refresh after re-upload of the same path.
+		pic = "/" + u.PicturePath + "?v=" + strconv.FormatInt(u.UpdatedAt.Unix(), 10)
+		if u.UpdatedAt.IsZero() {
+			pic = "/" + u.PicturePath
+		}
+	}
+	updated := ""
+	if !u.UpdatedAt.IsZero() {
+		updated = u.UpdatedAt.Format(time.RFC3339)
 	}
 	return PublicUser{
 		ID:              u.ID,
@@ -67,6 +79,7 @@ func (u User) ToPublic() PublicUser {
 		Age:             age,
 		PictureURL:      pic,
 		ProfileComplete: u.ProfileComplete,
+		UpdatedAt:       updated,
 	}
 }
 
