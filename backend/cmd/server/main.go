@@ -75,9 +75,11 @@ func main() {
 		r.Get("/reports/age-groups", api.AgeGroups)
 	})
 
-	// Serve resized uploads
-	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir(absUpload)))
-	r.Handle("/uploads/*", fileServer)
+	// Serve resized uploads (chi wildcard + strip prefix)
+	r.Get("/uploads/*", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=60")
+		http.StripPrefix("/uploads/", http.FileServer(http.Dir(absUpload))).ServeHTTP(w, r)
+	})
 
 	addr := ":" + port
 	log.Printf("SwimTeamGo API listening on %s", addr)
