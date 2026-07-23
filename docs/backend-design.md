@@ -156,14 +156,18 @@ Rules:
 
 ## 6. Image upload pipeline
 
-1. Accept `multipart/form-data` field `picture` (JPEG/PNG/WebP, max ~8 MB raw).
-2. Decode image in memory.
-3. Resize so the longest side ≤ **512 px** (preserve aspect ratio).
-4. Encode as JPEG quality ~80.
-5. Save as `uploads/user_{id}.jpg`.
-6. Update `picture_path` on the user.
+1. **Browser first (React):** `prepareImageForUpload` loads the chosen file, scales the longest side to **512 px**, and re-encodes as JPEG (~quality 0.82). This lets members pick large phone photos without hitting awkward upload limits.
+2. **Server second (Go):** Accepts up to **25 MB** raw multipart, decodes JPEG/PNG/WebP/GIF, scales longest side ≤ **512 px**, fills transparent areas with white, encodes JPEG quality **82**, saves `uploads/user_{id}.jpg`.
+3. Response includes conversion stats: original bytes, stored bytes, width, height.
 
-This matches the product rule: **size down during upload to reduce size**.
+This matches the product rule: **convert pictures to a reasonable size during upload**.
+
+### Why both client and server?
+
+| Layer | Job |
+|-------|-----|
+| Client | Fast feedback, smaller network transfer, works offline-ish before POST |
+| Server | Trust boundary — never trust the client; always re-convert |
 
 ## 7. Go package layout (best practices)
 

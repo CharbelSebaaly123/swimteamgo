@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import AppShell from '../components/AppShell'
 import { useAuth } from '../auth/AuthContext'
-import { profileApi } from '../api/client'
+import { profileApi, unwrapPictureResponse } from '../api/client'
+import { formatBytes, prepareImageForUpload } from '../utils/imageConvert'
 
 const empty = {
   full_name: '',
@@ -19,6 +20,7 @@ export default function Profile() {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [localPreview, setLocalPreview] = useState(null)
 
   useEffect(() => {
     if (!user) return
@@ -31,6 +33,12 @@ export default function Profile() {
       date_of_birth: user.date_of_birth || '',
     })
   }, [user])
+
+  useEffect(() => {
+    return () => {
+      if (localPreview) URL.revokeObjectURL(localPreview)
+    }
+  }, [localPreview])
 
   function setField(key, value) {
     setForm((f) => ({ ...f, [key]: value }))
@@ -59,9 +67,21 @@ export default function Profile() {
     setMessage('')
     setUploading(true)
     try {
-      const updated = await profileApi.uploadPicture(token, file)
+      // Browser converts first (any common image → reasonable JPEG), then server re-checks.
+      const prepared = await prepareImageForUpload(file, { maxSide: 512, quality: 0.82 })
+      if (localPreview) URL.revokeObjectURL(localPreview)
+      setLocalPreview(URL.createObjectURL(prepared.file))
+
+      const raw = await profileApi.uploadPicture(token, prepared.file)
+      const { user: updated, conversion } = unwrapPictureResponse(raw)
       setUser(updated)
-      setMessage('Picture uploaded and resized on the server.')
+
+      const from = formatBytes(prepared.originalBytes)
+      const to = formatBytes(conversion?.stored_bytes || prepared.convertedBytes)
+      const dims = conversion
+        ? `${conversion.width}×${conversion.height}`
+        : `${prepared.width}×${prepared.height}`
+      setMessage(`Picture converted to ${dims} JPEG (${from} → ${to}).`)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -69,6 +89,8 @@ export default function Profile() {
       e.target.value = ''
     }
   }
+
+  const pictureSrc = localPreview || user?.picture_url
 
   return (
     <AppShell>
@@ -85,16 +107,18 @@ export default function Profile() {
 
         <div className="profile-layout">
           <div className="avatar-panel">
-            {user?.picture_url ? (
-              <img src={user.picture_url} alt={user.full_name || user.username} className="avatar" />
+            {pictureSrc ? (
+              <img src={pictureSrc} alt={user.full_name || user.username} className="avatar" />
             ) : (
               <div className="avatar placeholder">No photo</div>
             )}
             <label className="btn btn-secondary file-btn">
-              {uploading ? 'Uploading…' : 'Upload picture'}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onPicture} hidden />
+              {uploading ? 'Converting…' : 'Upload picture'}
+              <input type="file" accept="image/*" onChange={onPicture} hidden disabled={uploading} />
             </label>
-            <p className="muted small">Images are resized to max 512px on upload.</p>
+            <p className="muted small">
+              Any phone photo works. We convert it to a max 512px JPEG so uploads stay small and fast.
+            </p>
           </div>
 
           <form className="form-grid" onSubmit={onSave}>

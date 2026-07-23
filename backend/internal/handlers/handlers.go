@@ -226,12 +226,14 @@ func (a *API) UploadPicture(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "user not found")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
-	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		writeErr(w, http.StatusBadRequest, "file too large or invalid multipart form (max 8MB)")
+	// Allow large phone originals; we always convert/resize before saving.
+	const maxUpload = 25 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	if err := r.ParseMultipartForm(maxUpload); err != nil {
+		writeErr(w, http.StatusBadRequest, "file too large or invalid multipart form (max 25MB)")
 		return
 	}
-	file, _, err := r.FormFile("picture")
+	file, header, err := r.FormFile("picture")
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "picture field is required")
 		return
@@ -242,10 +244,15 @@ func (a *API) UploadPicture(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "could not read upload")
 		return
 	}
+	if len(data) == 0 {
+		writeErr(w, http.StatusBadRequest, "empty image file")
+		return
+	}
 	dstName := "user_" + strconv.FormatInt(user.ID, 10) + ".jpg"
 	dstPath := a.Store.UploadDir + "/" + dstName
-	if err := db.ResizeBytesAndSave(data, dstPath); err != nil {
-		writeErr(w, http.StatusBadRequest, "could not process image (use JPEG/PNG/WebP): "+err.Error())
+	converted, err := db.ConvertBytesAndSave(data, dstPath)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "could not convert image: "+err.Error())
 		return
 	}
 	user.PicturePath = "uploads/" + dstName
@@ -254,7 +261,22 @@ func (a *API) UploadPicture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, _ := a.Store.GetByID(user.ID)
-	writeJSON(w, http.StatusOK, updated.ToPublic())
+	name := ""
+	if header != nil {
+		name = header.Filename
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user": updated.ToPublic(),
+		"conversion": map[string]any{
+			"source_name":    name,
+			"original_bytes": converted.OriginalBytes,
+			"stored_bytes":   converted.StoredBytes,
+			"width":          converted.Width,
+			"height":         converted.Height,
+			"format":         "image/jpeg",
+			"max_side":       db.ProfileMaxSide,
+		},
+	})
 }
 
 func (a *API) ListMembers(w http.ResponseWriter, r *http.Request) {

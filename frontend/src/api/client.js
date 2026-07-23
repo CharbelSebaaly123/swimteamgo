@@ -42,6 +42,12 @@ export const profileApi = {
   },
 }
 
+/** Normalize picture upload responses (user + optional conversion stats). */
+export function unwrapPictureResponse(data) {
+  if (data?.user) return data
+  return { user: data, conversion: null }
+}
+
 export const coachApi = {
   metrics: (token) => api('/api/coach/metrics', { token }),
   members: (token, sort = 'name') => api(`/api/coach/members?sort=${sort}`, { token }),
