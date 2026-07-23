@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AppShell from '../components/AppShell'
 import { useAuth } from '../auth/AuthContext'
 import { profileApi, unwrapPictureResponse } from '../api/client'
@@ -20,7 +20,23 @@ export default function Profile() {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [localPreview, setLocalPreview] = useState(null)
+  const [previewUrl, setPreviewUrl] = useState(null)
+  const previewUrlRef = useRef(null)
+
+  function clearPreview() {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
+      previewUrlRef.current = null
+    }
+    setPreviewUrl(null)
+  }
+
+  function setPreviewFromFile(file) {
+    clearPreview()
+    const url = URL.createObjectURL(file)
+    previewUrlRef.current = url
+    setPreviewUrl(url)
+  }
 
   useEffect(() => {
     if (!user) return
@@ -36,9 +52,9 @@ export default function Profile() {
 
   useEffect(() => {
     return () => {
-      if (localPreview) URL.revokeObjectURL(localPreview)
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
     }
-  }, [localPreview])
+  }, [])
 
   function setField(key, value) {
     setForm((f) => ({ ...f, [key]: value }))
@@ -67,14 +83,19 @@ export default function Profile() {
     setMessage('')
     setUploading(true)
     try {
-      // Browser converts first (any common image → reasonable JPEG), then server re-checks.
       const prepared = await prepareImageForUpload(file, { maxSide: 512, quality: 0.82 })
-      if (localPreview) URL.revokeObjectURL(localPreview)
-      setLocalPreview(URL.createObjectURL(prepared.file))
+      // Immediate preview while upload runs.
+      setPreviewFromFile(prepared.file)
 
       const raw = await profileApi.uploadPicture(token, prepared.file)
       const { user: updated, conversion } = unwrapPictureResponse(raw)
+      if (!updated?.picture_url) {
+        throw new Error('Upload succeeded but no picture URL was returned')
+      }
+
       setUser(updated)
+      // Switch from blob preview to the saved (cache-busted) server URL.
+      clearPreview()
 
       const from = formatBytes(prepared.originalBytes)
       const to = formatBytes(conversion?.stored_bytes || prepared.convertedBytes)
@@ -90,7 +111,7 @@ export default function Profile() {
     }
   }
 
-  const pictureSrc = localPreview || user?.picture_url
+  const pictureSrc = previewUrl || user?.picture_url || null
 
   return (
     <AppShell>
@@ -108,7 +129,12 @@ export default function Profile() {
         <div className="profile-layout">
           <div className="avatar-panel">
             {pictureSrc ? (
-              <img src={pictureSrc} alt={user.full_name || user.username} className="avatar" />
+              <img
+                key={pictureSrc}
+                src={pictureSrc}
+                alt={user?.full_name || user?.username || 'Profile'}
+                className="avatar"
+              />
             ) : (
               <div className="avatar placeholder">No photo</div>
             )}
